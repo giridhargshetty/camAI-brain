@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # full history and tags, for the release notes
 
       - uses: actions/setup-java@v5
         with:
@@ -46,8 +48,36 @@ jobs:
         run: |
           apk="CamLink-build-${CAMLINK_BUILD}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$apk"
-          git log -1 --pretty=%B > notes.txt
+          prev=$(git describe --tags --abbrev=0 --match 'build-*' 2>/dev/null || true)
+          range=${prev:+$prev..}HEAD
+          {
+            echo "## What's new"
+            git log --no-merges --format='- %s' "$range"
+            echo
+            echo "## Install"
+            echo "- **Already have CamLink?** Open it: it offers this update automatically (or ⋮ → Check for updates)."
+            echo "- **New install:** download \`$apk\` below on an Android 10+ phone and open it."
+            echo
+            echo "Build ${CAMLINK_BUILD} · commit ${GITHUB_SHA::7} · tests passed"
+          } > notes.md
+          cat notes.md
           gh release create "build-${CAMLINK_BUILD}" "$apk" \
             --title "CamLink 0.3.${CAMLINK_BUILD}" \
-            --notes-file notes.txt \
+            --notes-file notes.md \
             --latest
+
+      - name: Update repository details
+        # Description, website and topics come from .github/repo-details.json.
+        # Changing them needs admin rights, which the built-in token doesn't have: add a
+        # REPO_ADMIN_TOKEN secret (see README, "Repository details"). Without it this step is skipped.
+        env:
+          GH_TOKEN: ${{ secrets.REPO_ADMIN_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::REPO_ADMIN_TOKEN not set: repository description and topics were not updated."
+            exit 0
+          fi
+          desc=$(jq -r .description .github/repo-details.json)
+          home=$(jq -r .homepage .github/repo-details.json)
+          topics=$(jq -r '.topics | join(",")' .github/repo-details.json)
+          gh repo edit "$GITHUB_REPOSITORY" --description "$desc" --homepage "$home" --add-topic "$topics"

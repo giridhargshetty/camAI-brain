@@ -64,7 +64,11 @@ class Updater(private val context: Context) {
         return UpdateInfo(
             build = build,
             title = json.optString("name").ifBlank { "Build $build" },
-            notes = json.optString("body").trim(),
+            // Release notes are Markdown; show them as plain text.
+            notes = json.optString("body").lines()
+                .filterNot { it.startsWith("## Install") || it.startsWith("- **Already") || it.startsWith("- **New install") }
+                .joinToString("\n") { it.removePrefix("## ").replace("**", "").replace("`", "") }
+                .trim(),
             apkUrl = apk.getString("browser_download_url"),
             apiAssetUrl = apk.getString("url"),
             sizeBytes = apk.optLong("size"),

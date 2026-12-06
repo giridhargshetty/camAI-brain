@@ -1,0 +1,5 @@
+{
+  "description": "CamLink — Android app that controls a Nikon DSLR over USB: AI light metering (MediaPipe), 29 shooting styles, live exposure tuning, and a RAW/FINE photo browser.",
+  "homepage": "https://github.com/giridhargshetty/camAI-brain/releases/latest",
+  "topics": ["android", "kotlin", "jetpack-compose", "nikon", "dslr", "ptp", "usb-otg", "camera-control", "mediapipe", "photography", "exposure"]
+}

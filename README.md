@@ -1,10 +1,42 @@
-# CamLink: Android control app for the Nikon D5600
+# CamLink
 
-Choose a photo style. CamLink takes a test shot through the lens, measures the light, sets the
-camera to suit that style, then imports every photo you take and fine-tunes the settings for the next one.
+**Android app that controls a Nikon DSLR over USB and sets the camera up for the photo you want.**
 
-## Install
-1. Copy `CamLink-debug.apk` to your Android phone (Android 10 or newer) and open it. Allow "install unknown apps".
+[![Build and release](https://github.com/giridhargshetty/camAI-brain/actions/workflows/release.yml/badge.svg)](https://github.com/giridhargshetty/camAI-brain/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/giridhargshetty/camAI-brain?label=download)](https://github.com/giridhargshetty/camAI-brain/releases/latest)
+![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+
+Choose a style (headshot, golden hour, bridal, landscape, sports, night city and more). CamLink
+reads the light through the lens and sets aperture, shutter, ISO, white balance, focus and release
+mode for that look. After every shot it imports the photo, analyses the face and background
+on-device, and fine-tunes the settings for the next one.
+
+| | |
+|---|---|
+| **Camera** | Nikon D5600 (tested target). Other Nikon DSLRs that speak PTP over USB should mostly work. |
+| **Phone** | Android 10 or newer with USB-OTG |
+| **Connection** | USB-OTG cable. No Wi-Fi or Bluetooth needed. |
+| **Processing** | Fully on-device: no account, no cloud, no internet except update checks |
+
+## Features
+- **29 shooting styles** in six groups, plus your own styles built from any example photo.
+- **Through-the-lens metering.** Uses the camera's meter or a test shot, then plans exposure for the chosen look.
+- **Shot-by-shot tuning.** Each imported photo is measured, and the next shot is corrected.
+- **Face and background analysis** with Google MediaPipe: skin-only face exposure, backlight and light-direction advice.
+- **Lens check.** Warns when your lens can't reach the look (focal length, background blur) and by how much.
+- **Guided camera setup.** Pop-ups for what only you can change (mode dial, zoom, flash, Picture Control), ticked off live.
+- **Photo browser** for the memory card and the phone, with **RAW** / **FINE** tags. Download either file or both.
+- **In-app updates** from this repository's releases.
+- **Crash reporting** you can copy and send.
+
+## Download
+Get the latest `CamLink-build-N.apk` from **[Releases](https://github.com/giridhargshetty/camAI-brain/releases/latest)**.
+Open it on your phone and allow "install unknown apps".
+After that, the app offers new versions itself.
+
+## Connect the camera
+1. Install the APK (see Download).
 2. Connect the camera to the phone with a **USB-OTG cable**:
    - the camera's Micro-USB port needs a Micro-USB-to-USB-C (or Micro-USB) **OTG** cable;
    - a plain charging cable will not work.
@@ -20,13 +52,15 @@ camera to suit that style, then imports every photo you take and fine-tunes the 
    and analysed, and the settings are adjusted for the next shot.
    Shoot **RAW+JPEG** (RAW+F); RAW-only works only in M mode.
 
-## Styles in the menu
-There are 20 built-in styles in five groups:
-- **People:** outdoor model, indoor model, golden hour portrait, group photo, silhouette
-- **Landscape & travel:** landscape, sunset, architecture, street & travel, beach & snow
-- **Action & movement:** kids, sports, pets, stage & events
-- **Night & low light:** party lights, night portrait, night city (tripod)
-- **Close-up, food & products:** food, flowers, product
+## Styles
+| Group | Styles |
+|---|---|
+| **Portraits** | Outdoor model · Indoor model · Golden hour portrait · Close-up headshot · Full-length fashion · Bridal & traditional wear · Couple portrait · Backlit rim light · High-key · Low-key dramatic · Black & white portrait · Environmental portrait |
+| **People & groups** | Group photo · Silhouette |
+| **Landscape & travel** | Landscape · Sunset · Architecture · Street & travel · Beach & snow |
+| **Action & movement** | Kids · Sports · Pets · Stage & events |
+| **Night & low light** | Party lights · Night portrait · Night city (tripod) |
+| **Close-up, food & products** | Food · Flowers · Product |
 
 **My styles.** Tap **Match my own photo** and pick one of your example photos. The app copies its
 look: brightness, aperture, shutter, zoom and flash. Tap **Save to My styles** to keep it in the
@@ -48,7 +82,7 @@ A ✓ means it is already on the phone.
 Note: the FINE tag means "the JPEG". If the camera's image quality is set to NORMAL or BASIC,
 the tag still says FINE.
 
-## Updates from GitHub
+## Releases and updates
 Every push to `main` starts the GitHub Actions workflow (`.github/workflows/release.yml`). It runs
 the tests, builds the APK, and publishes it as a release tagged `build-N`.
 
@@ -64,6 +98,20 @@ See `keystore/README.md` for what keeping that key in the repo means.
 - **Public repo:** no setup needed.
 - **Private repo:** tap ⋮ → Check for updates → **Add a token**. Use a fine-grained GitHub token
   with read-only *Contents* access to this repo only. The token is stored only on the phone.
+
+## Repository details
+Each release also updates this repository's description, website link and topics from
+`.github/repo-details.json`. Edit that file to change them.
+
+GitHub's built-in workflow token isn't allowed to edit repository settings, so this step needs a secret:
+1. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new):
+   - **Repository access:** only `camAI-brain`.
+   - **Permissions:** *Administration: Read and write*. Nothing else is needed.
+2. In the repo, go to **Settings → Secrets and variables → Actions → New repository secret**.
+   Name it `REPO_ADMIN_TOKEN` and paste the token as its value.
+
+Without the secret, releases still publish normally; only the description and topics step is skipped.
+The release notes list every commit since the previous release.
 
 ## If the app closes
 The next time you open it, CamLink shows what it was doing and the error. Tap **Copy** and send it.
@@ -113,11 +161,11 @@ distant full-body subjects.
 
 ## Build
 ```
-./gradlew :core:test          # 34 unit tests: PTP protocol, exposure maths, styles, checklist, lens checks, face/background analysis
+./gradlew :core:test          # 35 unit tests: PTP protocol, exposure maths, styles, checklist, lens checks, face/background analysis
 ./gradlew :app:assembleDebug  # needs the Android SDK (set sdk.dir in local.properties)
 ```
 
-## Layout
+## Project layout
 - `core/`: pure Kotlin; testable without a phone or camera
   - `ptp/`: PTP-over-USB protocol (containers, datasets, Nikon events)
   - `camera/`: camera control (read and set settings, events, downloads)
@@ -129,3 +177,6 @@ distant full-body subjects.
   - face detection and brightness analysis
   - saving to the gallery
   - Compose UI
+
+## Licence
+MIT, see [LICENSE](LICENSE). The bundled MediaPipe models are Apache 2.0.

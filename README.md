@@ -71,10 +71,39 @@ Tap **Take test shot** on the ✨ Auto card at the top of the menu. Without a ca
 - **Light advice:** for example, "harsh direct sun: move into open shade", or "place the person 1–2 m from
   the window at 45°". It also covers light direction on the face, and golden or cool light.
 
+**Shortcut:** while the style menu is open, any photo taken with the camera's own shutter button
+is treated as the test shot. You get the same suggestions.
+
 If the test shot comes out almost black or white, the app changes the shutter speed and shoots again
 (M mode, at most twice).
 
 These are rules of thumb, not a trained scene classifier. That is why alternatives are always shown.
+
+## Focus points
+The D5600 doesn't let apps move its viewfinder focus point over USB. Instead, every style's camera
+pop-up has a **Focus** item: which AF-area mode to use, and where to put the point. You tick it once it's set.
+
+| Styles | AF-area mode | Where to put the point |
+|---|---|---|
+| Portraits | Single-point | Nearer eye |
+| Couple | Single-point | Eye of the nearer person |
+| Group | Single-point | A face in the front row, a third of the way in |
+| Kids, sports, pets | 3D-tracking + AF-C | Start on the face, keep half-pressing |
+| Stage | Dynamic-area | On the performer |
+| Landscape, architecture, sunset | Single-point | A third of the way into the scene |
+| Street | Auto-area | — |
+| Food, flowers, product | Single-point | The key detail |
+| Night city | Manual focus | Live View, zoomed in on a bright light |
+
+**When a photo suggests a change,** the Focus item is unticked, the pop-up comes back with the reason,
+and the same note appears under the photo. Two things trigger it:
+- **Missed focus:** something else in the photo is much sharper than the face. This is only checked
+  for styles that use the widest aperture, where a miss is visible.
+- **Subject moved:** the face moved to another part of the frame, so the point should move with it.
+  If the face is outside the area the focus points cover, the app says so.
+
+Missed-focus detection compares edge detail within the photo, so it can be fooled. A smooth face in
+front of busy, textured foliage that is also in focus is the classic case.
 
 ## How the styles are tuned
 Each style's exposure is set so faces and scenes land where photographers normally put them:
@@ -208,7 +237,7 @@ distant full-body subjects.
 
 ## Build
 ```
-./gradlew :core:test          # 43 unit tests: PTP protocol, exposure maths, styles, checklist, lens checks, face/background analysis
+./gradlew :core:test          # 47 unit tests: PTP protocol, exposure maths, styles, checklist, lens checks, face/background analysis
 ./gradlew :app:assembleDebug  # needs the Android SDK (set sdk.dir in local.properties)
 ```
 

@@ -29,6 +29,8 @@ data class AnalyzedImage(
     val warmth: Double? = null,
     /** Mean brightness (0–1) of the top quarter of the frame. */
     val topLuma: Double? = null,
+    /** Where the photo is sharpest compared with the face. */
+    val focus: com.camlink.core.analysis.FocusMeasure? = null,
 )
 
 /** Decodes a JPEG, finds the main face and measures brightness. Runs off the main thread. */
@@ -83,6 +85,7 @@ object BitmapAnalyzer {
         return AnalyzedImage(
             analysis, overlay(bmp, analysis.face, scene?.face?.splitX), readExposure(exif), readLens(exif),
             faceCount = if (analysis.face != null) maxOf(1, faceCount) else 0, warmth = warmth, topLuma = topLuma,
+            focus = runCatching { com.camlink.core.analysis.Sharpness.measure(luma, w, h, analysis.face) }.getOrNull(),
         )
     }
 

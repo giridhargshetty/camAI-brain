@@ -126,7 +126,7 @@ private fun CameraTodoPopup(ui: UiState, vm: CameraViewModel) {
     val open = Checklist.outstanding(items)
     val warnings = ui.lensAdvice.filter { it.severity == Severity.WARN }
     // Re-open only when the set of things to do changes, not on every refresh.
-    val key = preset.id + preset.title + open.map { it.id }.sorted().joinToString() + warnings.size
+    val key = preset.id + preset.title + open.map { it.id }.sorted().joinToString() + warnings.size + (ui.focusNote ?: "")
     var dismissed by remember { mutableStateOf<String?>(null) }
     if (open.isEmpty() && warnings.isEmpty() || dismissed == key) return
 
@@ -514,6 +514,7 @@ private fun AutoCard(ui: UiState, onCamera: () -> Unit, onPhoto: () -> Unit) {
             OutlinedButton(onClick = onPhoto, enabled = !ui.autoPending) { Text("From a photo") }
         }
         if (!connected) Text("Connect the camera for a test shot, or pick a photo taken in this light.", color = Color.Gray, fontSize = 11.sp)
+        else Text("Or just press the camera's shutter button while this menu is open: that photo becomes the test shot.", color = Color.Gray, fontSize = 11.sp)
     }
 }
 
@@ -533,6 +534,8 @@ private fun AutoDialog(auto: com.camlink.AutoUi, ui: UiState, vm: CameraViewMode
                 Spacer(Modifier.height(8.dp))
                 Text("${r.best.preset.emoji}  ${r.best.preset.title}", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color.White)
                 Text(r.best.why, color = Color.LightGray, fontSize = 13.sp)
+                val fp = com.camlink.core.presets.FocusGuide.planFor(r.best.preset)
+                Text("Focus: ${fp.area.label}, ${fp.where}", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 Button(onClick = { vm.useSuggestion(r.best.preset) }, modifier = Modifier.padding(top = 6.dp)) {
                     Text(if (auto.fromCamera) "Use it and set the camera" else "Use this style")
                 }

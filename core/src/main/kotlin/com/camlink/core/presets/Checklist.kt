@@ -41,7 +41,8 @@ object Checklist {
         }
     }
 
-    fun build(p: Preset, cam: CameraState?, last: ShotFacts?, confirmed: Set<String>): List<CheckItem> {
+    /** @param focusNote latest focus advice from a photo; shown on the focus item. */
+    fun build(p: Preset, cam: CameraState?, last: ShotFacts?, confirmed: Set<String>, focusNote: String? = null): List<CheckItem> {
         val items = ArrayList<CheckItem>()
 
         items += CheckItem(
@@ -105,6 +106,15 @@ object Checklist {
                 needsConfirm = true,
             )
         }
+        // The viewfinder focus point can't be set over USB: say which mode and where.
+        val fp = FocusGuide.planFor(p)
+        items += CheckItem(
+            "focus", "Focus: ${fp.area.label}",
+            "Put the focus point ${fp.where}. ${FocusGuide.howTo(fp)}",
+            if ("focus" in confirmed) CheckStatus.DONE else CheckStatus.UNKNOWN,
+            focusNote,
+            needsConfirm = true,
+        )
         return items
     }
 

@@ -72,3 +72,53 @@ class AdvisorTest {
         assertEquals(FLASH_SYNC_SEC, Presets.ALL.first { it.id == "night_portrait" }.fastestShutterSec)
     }
 }
+
+class FocusTest {
+    private fun p(id: String) = Presets.ALL.first { it.id == id }
+
+    /** Textured (sharp) block where [sharp] is, flat elsewhere; a softer-textured face box. */
+    private fun image(w: Int, h: Int, sharp: Box, face: Box, faceContrast: Int): ByteArray {
+        val l = ByteArray(w * h) { 128.toByte() }
+        for (y in 0 until h) for (x in 0 until w) {
+            val inSharp = x in sharp.left until sharp.right && y in sharp.top until sharp.bottom
+            val inFace = x in face.left until face.right && y in face.top until face.bottom
+            val amp = when { inFace -> faceContrast; inSharp -> 80; else -> 0 }
+            if (amp > 0) l[y * w + x] = (128 + if ((x + y) % 2 == 0) amp else -amp).toByte()
+        }
+        return l
+    }
+
+    @Test fun softFaceWithSharpBackgroundIsReportedAsMissedFocus() {
+        val face = Box(40, 30, 80, 80)
+        val luma = image(180, 180, Box(130, 130, 180, 180), face, faceContrast = 10)
+        val m = com.camlink.core.analysis.Sharpness.measure(luma, 180, 180, face)
+        val a = ShotAnalysis(180, 180, face, 0.5, 0.5, 0.5, 0.0, 0.0)
+        val adv = com.camlink.core.presets.FocusGuide.afterShot(p("outdoor_model"), a, m, null)!!
+        assertTrue(adv.missed)
+        assertTrue("lower right" in adv.text, adv.text)
+    }
+
+    @Test fun sharpFaceNeedsNoChange() {
+        val face = Box(40, 30, 80, 80)
+        val luma = image(180, 180, Box(130, 130, 180, 180), face, faceContrast = 80)
+        val m = com.camlink.core.analysis.Sharpness.measure(luma, 180, 180, face)
+        val a = ShotAnalysis(180, 180, face, 0.5, 0.5, 0.5, 0.0, 0.0)
+        assertEquals(null, com.camlink.core.presets.FocusGuide.afterShot(p("outdoor_model"), a, m, "top"))
+    }
+
+    @Test fun subjectMovingToAnotherPartOfTheFrameAsksToMoveThePoint() {
+        val a = ShotAnalysis(300, 300, Box(220, 120, 280, 180), 0.5, 0.5, 0.5, 0.0, 0.0)
+        val adv = com.camlink.core.presets.FocusGuide.afterShot(p("headshot"), a, null, "centre")!!
+        assertTrue(!adv.missed && adv.zone == "right")
+        assertTrue("outside the focus points" in adv.text)
+    }
+
+    @Test fun everyStyleHasAFocusPlanInTheChecklist() {
+        for (s in Presets.ALL) {
+            val items = com.camlink.core.presets.Checklist.build(s, null, null, emptySet())
+            assertTrue(items.any { it.id == "focus" && it.needsConfirm }, s.id)
+        }
+        assertEquals(com.camlink.core.presets.AfArea.TRACKING_3D, com.camlink.core.presets.FocusGuide.planFor(p("sports")).area)
+        assertEquals(com.camlink.core.presets.AfArea.MANUAL, com.camlink.core.presets.FocusGuide.planFor(p("night_city")).area)
+    }
+}

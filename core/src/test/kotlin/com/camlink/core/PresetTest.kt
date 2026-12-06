@@ -95,7 +95,7 @@ class PresetTest {
         assertEquals(CheckStatus.TODO, before.first { it.id == "flash" }.status)
         assertTrue(before.first { it.id == "picture_control" }.needsConfirm)
 
-        val after = Checklist.build(p, withLens(cam(), focal = 55.0, flash = false, drive = 1), null, setOf("picture_control"))
+        val after = Checklist.build(p, withLens(cam(), focal = 55.0, flash = false, drive = 1), null, setOf("picture_control", "focus"))
         assertTrue(Checklist.outstanding(after).isEmpty(), "outstanding: ${Checklist.outstanding(after)}")
     }
 

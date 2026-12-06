@@ -38,6 +38,7 @@ import com.camlink.core.rules.Change
 import com.camlink.core.rules.RuleEngine
 import com.camlink.core.rules.ShotExposure
 import com.camlink.core.presets.AutoResult
+import com.camlink.core.presets.FocusGuide
 import com.camlink.core.presets.SceneFacts
 import com.camlink.core.presets.SkinTone
 import com.camlink.core.presets.StyleAdvisor
@@ -116,6 +117,8 @@ data class UiState(
     /** Waiting for the Auto test shot. */
     val autoPending: Boolean = false,
     val auto: AutoUi? = null,
+    /** Latest focus advice from a photo, shown on the focus item of the camera pop-up. */
+    val focusNote: String? = null,
     /** The photo browser is open. */
     val showPhotos: Boolean = false,
     val card: CardState = CardState(),
@@ -151,7 +154,7 @@ data class UiState(
 ) {
     // Never let a bad camera reading crash the screen: these are computed during drawing.
     val checklist: List<CheckItem> get() =
-        runCatching { preset?.let { Checklist.build(it, camera, lastFacts, confirmed) } }.getOrNull() ?: emptyList()
+        runCatching { preset?.let { Checklist.build(it, camera, lastFacts, confirmed, focusNote) } }.getOrNull() ?: emptyList()
     val lensAdvice: List<LensAdvice> get() =
         runCatching { preset?.let { LensAdvisor.check(it, camera?.lens) } }.getOrNull() ?: emptyList()
 }
@@ -171,6 +174,8 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private data class AutoShot(val analysis: ShotAnalysis, val f: Double, val t: Double, val iso: Double)
     @Volatile private var autoShot: AutoShot? = null
     private var autoRetries = 0
+    /** Where the subject was in the last photo, to notice when the focus point should move. */
+    private var lastFocusZone: String? = null
 
     /** Every camera call runs on this one thread: PTP is strictly one transaction at a time. */
     private val camThread = Executors.newSingleThreadExecutor { Thread(it, "camera-ptp") }.asCoroutineDispatcher()
@@ -313,7 +318,8 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Styles -----------------------------------------------------------------------------
 
     fun choosePreset(p: Preset) {
-        _ui.update { it.copy(preset = p, phase = Phase.READY_TO_METER, plan = null, status = null, confirmed = emptySet()) }
+        lastFocusZone = null
+        _ui.update { it.copy(focusNote = null, preset = p, phase = Phase.READY_TO_METER, plan = null, status = null, confirmed = emptySet()) }
         prepareCamera(p)
     }
 
@@ -487,10 +493,16 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun process(cam: Camera, name: String, img: AnalyzedImage) {
         _ui.update { it.copy(lastFacts = ShotFacts(img.lens.focalMm, img.lens.flashFired)) }
-        if (_ui.value.autoPending) { handleAuto(cam, img); return }
+        // In the style menu, a photo taken with the camera's own shutter button is a test shot for Auto.
+        val u0 = _ui.value
+        if (u0.autoPending || (u0.preset == null && !u0.showPhotos)) { handleAuto(cam, img, allowRetry = u0.autoPending); return }
         val state = cam.readState()
         val ui = _ui.value
         val preset = (ui.preset ?: Presets.ALL.first()).withSkinTone(ui.skinTone)
+        val focusAdvice = runCatching { FocusGuide.afterShot(preset, img.analysis, img.focus, lastFocusZone) }.getOrNull()
+        img.analysis.face?.let { lastFocusZone = FocusGuide.zoneOf(it, img.analysis.width, img.analysis.height) }
+        if (focusAdvice != null) _ui.update { it.copy(focusNote = focusAdvice.text, confirmed = it.confirmed - "focus") }
+        val focusNotes = listOfNotNull(focusAdvice?.text?.let { "Focus: $it" })
         val exp = img.exposure
         val lighting = LightingAnalyzer.assess(img.analysis, preset.isPortrait).advice
         val source = if (img.analysis.segmented) "MediaPipe face + background" else "basic face detector"
@@ -509,7 +521,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
             val ev = Planner.meteredEv100(img.analysis, f, t, iso, preset.faceTargetLuma, preset.sceneTargetLuma, preset.meterFace, preset.meterBackground)
             val plan = PresetPlanner.plan(preset, ev, state)
             val applied = apply(cam, plan.changes)
-            val shot = ShotResult(name, img.preview, expText, plan.notes, plan.changes.map { it.label }, applied, lighting, source)
+            val shot = ShotResult(name, img.preview, expText, focusNotes + plan.notes, plan.changes.map { it.label }, applied, lighting, source)
             _ui.update {
                 it.copy(
                     plan = plan, phase = Phase.SHOOTING, camera = cam.readState(), lastShot = shot,
@@ -522,7 +534,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
         val decision = RuleEngine.decide(img.analysis, exp, state, preset.requirements(ui.autoApply))
         val applied = ui.autoApply && apply(cam, decision.changes)
-        val shot = ShotResult(name, img.preview, expText, decision.notes, decision.changes.map { it.label }, applied, lighting, source)
+        val shot = ShotResult(name, img.preview, expText, focusNotes + decision.notes, decision.changes.map { it.label }, applied, lighting, source)
         _ui.update {
             it.copy(
                 camera = if (applied) cam.readState() else state, lastShot = shot,
@@ -592,7 +604,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelAuto() { autoShot = null; _ui.update { it.copy(auto = null, autoPending = false, status = null) } }
 
-    private fun handleAuto(cam: Camera?, img: AnalyzedImage) {
+    private fun handleAuto(cam: Camera?, img: AnalyzedImage, allowRetry: Boolean = true) {
         val state = cam?.let { runCatching { it.readState() }.getOrNull() }
         val f = img.exposure.fNumber ?: state?.fNumber?.raw?.let(Exposure::fNumber)
         val t = img.exposure.exposureSec ?: state?.shutter?.raw?.let(Exposure::shutterSeconds)
@@ -607,7 +619,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         }
         val mean = img.analysis.meanLuma
         // Nearly black or white test shot: the light can't be read reliably. Fix the shutter and shoot again.
-        if (cam != null && state != null && state.isManual && (mean < 0.05 || mean > 0.92) && autoRetries < 2) {
+        if (cam != null && state != null && state.isManual && (mean < 0.05 || mean > 0.92) && allowRetry && autoRetries < 2) {
             val stops = Exposure.log2(Exposure.srgbToLinear(0.46) / Exposure.srgbToLinear(mean.coerceIn(0.01, 0.99))) * 1.5
             val shutter = state.shutter
             val target = t * Math.pow(2.0, stops)
@@ -623,7 +635,13 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         val ev = Planner.meteredEv100(f, t, iso, mean, 0.46)
         val result = StyleAdvisor.suggest(SceneFacts(img.analysis, ev, img.faceCount, img.warmth, img.topLuma))
         autoShot = AutoShot(img.analysis, f, t, iso)
-        _ui.update { it.copy(autoPending = false, auto = AutoUi(result, img.preview, cam != null), status = null) }
+        val poorShot = mean < 0.05 || mean > 0.92
+        _ui.update {
+            it.copy(
+                autoPending = false, auto = AutoUi(result, img.preview, cam != null),
+                status = if (poorShot) "The test shot was nearly ${if (mean < 0.05) "black" else "white"}, so the light reading is rough. Tap Take test shot for a better one." else null,
+            )
+        }
     }
 
     /** Uses a suggested style; with the camera connected, it is set up straight from the test shot. */

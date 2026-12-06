@@ -61,4 +61,11 @@ class StylesTest {
         assertEquals(StyleCategory.MINE, p.category)
         assertTrue(LensAdvisor.check(p, null).any { "of the reference's background blur" in it.message })
     }
+
+    @Test fun portraitMenuHasAFullSection() {
+        val portraits = Presets.ALL.filter { it.category == com.camlink.core.presets.StyleCategory.PORTRAITS }
+        assertTrue(portraits.size >= 12, "only ${portraits.size} portrait styles")
+        // Every portrait style meters the face, except none: they are all about a person.
+        assertTrue(portraits.all { it.isPortrait })
+    }
 }

@@ -45,7 +45,8 @@ enum class DriveNeed(val label: String, val values: List<Long>) {
 
 /** Menu sections. */
 enum class StyleCategory(val label: String) {
-    PEOPLE("People"),
+    PORTRAITS("Portraits"),
+    PEOPLE("People & groups"),
     PLACES("Landscape & travel"),
     ACTION("Action & movement"),
     NIGHT("Night & low light"),
@@ -117,14 +118,14 @@ object Presets {
             ApertureChoice.WIDEST, minShutterSec = 1.0 / 250, maxIso = 1600, meterFace = true, faceTargetLuma = 0.58,
             focal = FocalIntent.Tele, flash = FlashNeed.DOWN, drive = DriveNeed.SINGLE, pictureControl = "Portrait", idealF = 2.0,
             tips = listOf("Model in open shade, or with the sun behind them", "Background 5–10 m behind the model; step back and zoom in to frame"),
-            colors = 0xFFF2B880 to 0xFF6B8F71, emoji = "🧍", category = StyleCategory.PEOPLE,
+            colors = 0xFFF2B880 to 0xFF6B8F71, emoji = "🧍", category = StyleCategory.PORTRAITS,
         ),
         Preset(
             "indoor_model", "Indoor model", "Window light, natural look",
             ApertureChoice.WIDEST, minShutterSec = 1.0 / 125, maxIso = 3200, meterFace = true, faceTargetLuma = 0.52,
             focal = FocalIntent.Tele, flash = FlashNeed.DOWN, pictureControl = "Portrait", idealF = 1.8,
             tips = listOf("Model facing a window, or side-on to it for more shape", "Switch off mixed room lights if the colour looks odd"),
-            colors = 0xFFE8D5C0 to 0xFF7A6A5A, emoji = "🪟", category = StyleCategory.PEOPLE,
+            colors = 0xFFE8D5C0 to 0xFF7A6A5A, emoji = "🪟", category = StyleCategory.PORTRAITS,
         ),
         Preset(
             "sunset", "Landscape sunset", "Rich colours, sky not blown out",
@@ -164,6 +165,83 @@ object Presets {
             colors = 0xFF14213D to 0xFFFCA311, emoji = "🌃", category = StyleCategory.NIGHT,
         ),
 
+        // ---- Portraits ----
+        Preset(
+            "headshot", "Close-up headshot", "Face fills the frame, eyes pin-sharp",
+            ApertureChoice.WIDEST, minShutterSec = 1.0 / 200, maxIso = 1600, meterFace = true, faceTargetLuma = 0.57,
+            focal = FocalIntent.Tele, flash = FlashNeed.DOWN, drive = DriveNeed.SINGLE, pictureControl = "Portrait", idealF = 2.8,
+            tips = listOf("Zoom to 55mm and frame from the top of the head to the shoulders",
+                "Use single-point AF on the eye nearest to you", "Shoot from slightly above eye level"),
+            colors = 0xFFE6B89C to 0xFF9B5D4C, emoji = "🙂", category = StyleCategory.PORTRAITS,
+        ),
+        Preset(
+            "full_length", "Full-length fashion", "Whole outfit in frame, background soft",
+            ApertureChoice.WIDEST, minShutterSec = 1.0 / 250, maxIso = 1600, meterFace = true, faceTargetLuma = 0.56,
+            focal = FocalIntent.Tele, flash = FlashNeed.DOWN, drive = DriveNeed.CONTINUOUS, pictureControl = "Portrait", idealF = 2.8,
+            tips = listOf("Step back and stay at 55mm rather than zooming out: it flatters proportions",
+                "Hold the camera at waist height so legs don't look shorter", "Keep a few metres between the model and the background"),
+            colors = 0xFFD4A5A5 to 0xFF392F5A, emoji = "👗", category = StyleCategory.PORTRAITS,
+        ),
+        Preset(
+            "traditional", "Bridal & traditional wear", "Rich fabric colours, gold detail kept",
+            ApertureChoice.WIDEST, minShutterSec = 1.0 / 200, maxIso = 1600, meterFace = true, faceTargetLuma = 0.56,
+            maxClippedFraction = 0.004, focal = FocalIntent.Tele, flash = FlashNeed.DOWN, pictureControl = "Portrait", idealF = 2.0,
+            tips = listOf("Soft light (shade or a window) keeps jewellery from turning into white hot spots",
+                "Highlights are protected strictly so gold, zari and white fabric keep their detail",
+                "Take one frame wide for the full outfit, then close-ups of jewellery and mehndi"),
+            colors = 0xFFC9184A to 0xFFFFB703, emoji = "👰", category = StyleCategory.PORTRAITS,
+        ),
+        Preset(
+            "couple", "Couple portrait", "Both faces sharp, soft background",
+            ApertureChoice.WIDEST, minShutterSec = 1.0 / 250, maxIso = 1600, meterFace = true, faceTargetLuma = 0.56,
+            focal = FocalIntent.Tele, flash = FlashNeed.DOWN, drive = DriveNeed.CONTINUOUS, pictureControl = "Portrait", idealF = 2.8,
+            tips = listOf("Keep both faces the same distance from the camera so both are sharp",
+                "Ask them to touch foreheads or look at each other: candid moments beat stiff poses", "Shoot short bursts"),
+            colors = 0xFFFF758F to 0xFF6A4C93, emoji = "💑", category = StyleCategory.PORTRAITS,
+        ),
+        Preset(
+            "backlit", "Backlit rim light", "Sun behind, glowing outline, bright face",
+            ApertureChoice.WIDEST, minShutterSec = 1.0 / 250, maxIso = 1600, meterFace = true, faceTargetLuma = 0.60,
+            whiteBalance = WhiteBalance.CLOUDY, focal = FocalIntent.Tele, flash = FlashNeed.DOWN, pictureControl = "Portrait", idealF = 2.0,
+            tips = listOf("Put the sun directly behind the head so the hair glows",
+                "The app exposes for the face and lets the sky go bright", "Use the lens hood; a white card in front fills the face"),
+            colors = 0xFFFFD6A5 to 0xFFFF6B6B, emoji = "✨", category = StyleCategory.PORTRAITS,
+        ),
+        Preset(
+            "high_key", "High-key", "Bright, airy, light background",
+            ApertureChoice.WIDEST, minShutterSec = 1.0 / 200, maxIso = 1600, meterFace = true, faceTargetLuma = 0.66,
+            sceneTargetLuma = 0.62, maxClippedFraction = 0.02, focal = FocalIntent.Tele, flash = FlashNeed.DOWN,
+            pictureControl = "Portrait", idealF = 2.8,
+            tips = listOf("Use a white wall or bright sky as the background", "Light clothes and soft front light work best",
+                "Skin is exposed brighter on purpose; the background may go pure white"),
+            colors = 0xFFFFFFFF to 0xFFD9E4F5, emoji = "🤍", category = StyleCategory.PORTRAITS,
+        ),
+        Preset(
+            "low_key", "Low-key dramatic", "One light, deep shadows, dark background",
+            ApertureChoice.WIDEST, minShutterSec = 1.0 / 125, maxIso = 1600, meterFace = true, faceTargetLuma = 0.42,
+            sceneTargetLuma = 0.20, maxClippedFraction = 0.004, focal = FocalIntent.Tele, flash = FlashNeed.DOWN,
+            pictureControl = "Portrait", idealF = 2.8,
+            tips = listOf("One light from the side (a window with the room lights off) and a dark background",
+                "Face is exposed darker on purpose to keep the mood", "Dark clothes help the face stand out"),
+            colors = 0xFF3A3A3A to 0xFF0B0B0B, emoji = "🌑", category = StyleCategory.PORTRAITS,
+        ),
+        Preset(
+            "bw_portrait", "Black & white portrait", "Classic monochrome, strong contrast",
+            ApertureChoice.WIDEST, minShutterSec = 1.0 / 200, maxIso = 3200, meterFace = true, faceTargetLuma = 0.52,
+            focal = FocalIntent.Tele, flash = FlashNeed.DOWN, pictureControl = "Monochrome", idealF = 2.0,
+            tips = listOf("Set Picture Control to Monochrome so the JPEG is black and white",
+                "Shoot RAW+FINE: the RAW keeps the colour in case you change your mind", "Side light and texture look great in mono"),
+            colors = 0xFFBDBDBD to 0xFF212121, emoji = "🖤", category = StyleCategory.PORTRAITS,
+        ),
+        Preset(
+            "environmental", "Environmental portrait", "Person in their place, both sharp",
+            ApertureChoice.MIDDLE_F8, minShutterSec = 1.0 / 125, maxIso = 3200, meterFace = true, faceTargetLuma = 0.54,
+            focal = FocalIntent.Exactly(24.0), flash = FlashNeed.DOWN, pictureControl = "Standard",
+            tips = listOf("Show where they work or live: a shop, studio, kitchen or field",
+                "Place the person off-centre and let the surroundings tell the story", "f/8 at 24mm keeps person and place sharp"),
+            colors = 0xFF8D6E63 to 0xFF33691E, emoji = "🧑‍🍳", category = StyleCategory.PORTRAITS,
+        ),
+
         // ---- People ----
         Preset(
             "golden_hour_portrait", "Golden hour portrait", "Warm glow, sun in the hair",
@@ -171,7 +249,7 @@ object Presets {
             whiteBalance = WhiteBalance.CLOUDY, focal = FocalIntent.Tele, flash = FlashNeed.DOWN, pictureControl = "Portrait", idealF = 2.0,
             tips = listOf("Last hour before sunset: put the low sun behind the model", "A reflector or white card in front lights the face",
                 "White balance is set to Cloudy to keep it warm"),
-            colors = 0xFFFFB347 to 0xFFE0607E, emoji = "🌇", category = StyleCategory.PEOPLE,
+            colors = 0xFFFFB347 to 0xFFE0607E, emoji = "🌇", category = StyleCategory.PORTRAITS,
         ),
         Preset(
             "group", "Group photo", "Everyone sharp, nobody blinking",

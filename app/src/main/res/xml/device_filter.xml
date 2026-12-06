@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Nikon (vendor 0x04B0) -->
+    <usb-device vendor-id="1200" />
+    <!-- Any still-image (PTP) camera -->
+    <usb-device class="6" subclass="1" protocol="1" />
+</resources>

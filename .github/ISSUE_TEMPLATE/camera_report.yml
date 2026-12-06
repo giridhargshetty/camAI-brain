@@ -1,0 +1,35 @@
+name: Camera compatibility report
+description: Tell us how CamLink works with your camera, so others know what to expect.
+labels: [camera-report]
+body:
+  - type: input
+    id: camera
+    attributes:
+      label: Camera model
+      placeholder: Nikon D3500
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: CamLink build
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What worked?
+      options:
+        - label: Connects over USB-OTG
+        - label: Shows the current settings (aperture, shutter, ISO, mode)
+        - label: Changes settings from the app (M mode)
+        - label: Imports photos after each shot
+        - label: Measure light / test shot fires the camera
+        - label: Zoom and flash state are read live
+        - label: Photos browser lists the memory card
+        - label: RAW and FINE downloads
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else?
+      description: What didn't work, error messages, workarounds.

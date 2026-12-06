@@ -27,22 +27,22 @@ android {
     // MediaPipe memory-maps its models, so keep them uncompressed in the APK.
     androidResources { noCompress += listOf("tflite", "task") }
 
-    // One fixed key, so every build (yours, CI's) can install over the previous one.
-    // It is a debug-grade key kept in the repo on purpose: see keystore/README.md.
+    // Releases are signed with a private key that lives only in GitHub Actions secrets
+    // (see keystore/README.md). Without it, builds use the standard local debug key.
+    val releaseKeystore = System.getenv("CAMLINK_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
     signingConfigs {
-        create("camlink") {
-            storeFile = rootProject.file("keystore/camlink.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        if (releaseKeystore != null) create("release") {
+            storeFile = releaseKeystore
+            storePassword = System.getenv("CAMLINK_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("CAMLINK_KEY_ALIAS") ?: "camlink"
+            keyPassword = System.getenv("CAMLINK_KEY_PASSWORD") ?: System.getenv("CAMLINK_KEYSTORE_PASSWORD")
         }
     }
 
     buildTypes {
-        debug { signingConfig = signingConfigs.getByName("camlink") }
         release {
-            signingConfig = signingConfigs.getByName("camlink")
             isMinifyEnabled = false
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
     compileOptions {

@@ -1,5 +1,7 @@
 # CamLink
 
+![CamLink: your Nikon DSLR, with an AI brain](docs/social-preview.png)
+
 **Android app that controls a Nikon DSLR over USB and sets the camera up for the photo you want.**
 
 [![Build and release](https://github.com/giridhargshetty/camAI-brain/actions/workflows/release.yml/badge.svg)](https://github.com/giridhargshetty/camAI-brain/actions/workflows/release.yml)
@@ -32,9 +34,19 @@ on-device, and fine-tunes the settings for the next one.
 - **In-app updates** from this repository's releases.
 - **Crash reporting** you can copy and send.
 
+## Tested cameras
+| Camera | Status | Notes |
+|---|---|---|
+| Nikon D5600 | 🟡 In testing | Connects, shows settings, imports photos, browses the card. Metering, Auto and focus guidance are being checked. |
+| Other Nikon DSLRs | ❔ Unknown | Likely to work: same Nikon USB protocol. Please [report your camera](../../issues/new?template=camera_report.yml). |
+| Canon, Sony, Fujifilm | ❌ Not supported | They use different vendor extensions. |
+
 ## Download
 Get the latest `CamLink-build-N.apk` from **[Releases](https://github.com/giridhargshetty/camAI-brain/releases/latest)**.
 Open it on your phone and allow "install unknown apps".
+
+> **Coming from build 16 or earlier?** From build 17, releases use a new private signing key.
+> Uninstall CamLink once, then install the latest release. Updates install normally after that.
 After that, the app offers new versions itself.
 
 ## Connect the camera
@@ -178,8 +190,9 @@ The app checks for a newer release when it opens. It also checks when you tap �
 3. Android then shows its own "Update CamLink?" confirmation. Apps can't skip this the first time.
    Later updates may install without it.
 
-All builds are signed with `keystore/camlink.keystore`, so updates install over each other.
-See `keystore/README.md` for what keeping that key in the repo means.
+Releases are signed with a private key held in GitHub Actions secrets, never in the repository.
+Before publishing, the workflow checks the APK's certificate against `keystore/release-cert-sha256.txt`.
+See `keystore/README.md`.
 - **Public repo:** no setup needed.
 - **Private repo:** tap ⋮ → Check for updates → **Add a token**. Use a fine-grained GitHub token
   with read-only *Contents* access to this repo only. The token is stored only on the phone.
@@ -262,6 +275,9 @@ distant full-body subjects.
   - face detection and brightness analysis
   - saving to the gallery
   - Compose UI
+
+## Contributing
+Camera reports, bug reports and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 MIT, see [LICENSE](LICENSE). The bundled MediaPipe models are Apache 2.0.

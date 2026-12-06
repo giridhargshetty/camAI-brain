@@ -1,19 +1,22 @@
-# Signing key
+# Release signing
 
-`camlink.keystore` signs every CamLink build: local builds and GitHub Actions releases.
-Android installs an update only if it is signed with the same key as the installed app,
-so this key has to stay the same.
+Release APKs are signed with a private key that is **not** in this repository.
+It is stored only as GitHub Actions secrets and in the owner's own backup.
 
-It is an Android **debug** key (store and key password `android`, alias `androiddebugkey`).
-It is the key that signed the first builds you installed, so updates install over them.
+| Secret | Contents |
+|---|---|
+| `CAMLINK_KEYSTORE_BASE64` | The keystore file (`camlink-release.jks`), base64-encoded |
+| `CAMLINK_KEYSTORE_PASSWORD` | Its password (the key uses the same password; alias `camlink`) |
 
-**What keeping it in the repo means:** anyone who can read the repo can sign an APK that your
-phone would accept as a CamLink update. In practice the app only downloads updates from this
-repo's releases, so that matters only if someone can also publish releases here, or gets you to
-install their APK by hand.
+`release-cert-sha256.txt` holds the fingerprint of the release certificate. It is public
+information. The workflow refuses to publish an APK whose signature doesn't match it.
 
-**To switch to a private key later:**
-1. Create a new keystore.
-2. Store it as GitHub Actions secrets.
-3. Point `signingConfigs` in `app/build.gradle.kts` at it.
-4. Uninstall and reinstall CamLink once.
+**Keep a backup of the keystore and its password.** Android only installs an update signed with
+the same key as the installed app. If the key is lost, every user has to uninstall and reinstall.
+
+Builds made without the secrets (local builds, forks) are signed with the standard Android debug
+key. They work, but can't install over an official release.
+
+History: builds 3–16 were signed with a debug key that was kept in this repository. Build 17 is the
+first signed with the private key, so installing it over build 16 or earlier needs a one-time
+uninstall.

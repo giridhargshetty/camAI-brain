@@ -39,15 +39,42 @@ jobs:
         # Above every build made outside CI (local builds are build 3).
         run: echo "CAMLINK_BUILD=$((GITHUB_RUN_NUMBER + 10))" >> "$GITHUB_ENV"
 
+      - name: Signing key
+        # The release key lives only in repository secrets (see keystore/README.md).
+        env:
+          KEYSTORE_BASE64: ${{ secrets.CAMLINK_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::CAMLINK_KEYSTORE_BASE64 secret not set: tests run, but no release is published."
+            echo "SIGNED=false" >> "$GITHUB_ENV"
+          else
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/camlink.jks"
+            echo "CAMLINK_KEYSTORE=$RUNNER_TEMP/camlink.jks" >> "$GITHUB_ENV"
+            echo "SIGNED=true" >> "$GITHUB_ENV"
+          fi
+
       - name: Test and build
-        run: ./gradlew :core:test :app:assembleDebug --no-daemon
+        env:
+          CAMLINK_KEYSTORE_PASSWORD: ${{ secrets.CAMLINK_KEYSTORE_PASSWORD }}
+        run: ./gradlew :core:test :app:assembleRelease --no-daemon
+
+      - name: Check the signature
+        # Refuse to publish an APK signed with any key but the release key, or phones couldn't update.
+        if: env.SIGNED == 'true'
+        run: |
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          got=$("$apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | sed -n 's/.*SHA-256 digest: //p' | head -1)
+          want=$(tr -d '[:space:]' < keystore/release-cert-sha256.txt)
+          echo "APK certificate: $got"
+          [ "$got" = "$want" ] || { echo "::error::APK is not signed with the release key (expected $want)"; exit 1; }
 
       - name: Publish release
+        if: env.SIGNED == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           apk="CamLink-build-${CAMLINK_BUILD}.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "$apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
           prev=$(git describe --tags --abbrev=0 --match 'build-*' 2>/dev/null || true)
           range=${prev:+$prev..}HEAD
           {

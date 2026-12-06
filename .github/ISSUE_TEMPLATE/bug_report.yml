@@ -1,0 +1,61 @@
+name: Bug report
+description: Something doesn't work, or the app closed.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. If the app closed, reopen it: it shows a crash report. Tap **Copy** and paste it below.
+  - type: input
+    id: camera
+    attributes:
+      label: Camera model
+      placeholder: Nikon D5600
+    validations:
+      required: true
+  - type: input
+    id: lens
+    attributes:
+      label: Lens
+      placeholder: AF-P DX 18–55mm f/3.5–5.6G VR
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: OnePlus 13, Android 15
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: CamLink build
+      description: Shown under ⋮ in the app, e.g. "build 17".
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did it happen?
+      options:
+        - Connecting the camera
+        - Measure light / test shot
+        - Auto style suggestion
+        - Shooting (settings after each photo)
+        - Photos browser / downloads
+        - Updating the app
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Steps to reproduce help a lot. Screenshots are welcome; please don't include photos of people who haven't agreed to it.
+    validations:
+      required: true
+  - type: textarea
+    id: crash
+    attributes:
+      label: Crash report or error text
+      description: From the crash dialog (Copy) or the red error banner.
+      render: text

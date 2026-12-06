@@ -17,6 +17,6 @@ the same key as the installed app. If the key is lost, every user has to uninsta
 Builds made without the secrets (local builds, forks) are signed with the standard Android debug
 key. They work, but can't install over an official release.
 
-History: builds 3–16 were signed with a debug key that was kept in this repository. Build 17 is the
-first signed with the private key, so installing it over build 16 or earlier needs a one-time
-uninstall.
+History: builds 3–16 were signed with a debug key that was kept in this repository. Build 17 was
+skipped (no signing secrets yet), so build 18 is the first signed with the private key. Installing
+it over build 16 or earlier needs a one-time uninstall.

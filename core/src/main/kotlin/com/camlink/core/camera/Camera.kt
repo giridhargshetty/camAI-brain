@@ -148,6 +148,21 @@ class Camera(private val session: PtpSession) {
         )
     }
 
+    /**
+     * Tries to switch the exposure mode (1 = M, 2 = P). Cameras with a physical mode dial, like
+     * the D5600, usually report this as read-only; then nothing happens and this returns false.
+     */
+    fun trySetProgramMode(mode: Long): Boolean = runCatching {
+        if (PtpProp.EXPOSURE_PROGRAM_MODE !in deviceInfo.properties) return false
+        val d = session.getPropDesc(PtpProp.EXPOSURE_PROGRAM_MODE)
+        if (!d.writable) return false
+        if (d.current == mode) return true
+        val allowed = d.allowedValues()
+        if (allowed.isNotEmpty() && mode !in allowed) return false
+        session.setPropValue(PtpProp.EXPOSURE_PROGRAM_MODE, d.dataType, mode)
+        session.getPropDesc(PtpProp.EXPOSURE_PROGRAM_MODE).current == mode
+    }.getOrDefault(false)
+
     fun set(setting: Setting, value: Long) {
         if (!setting.writable) throw PtpException("This setting can't be changed in the current camera mode")
         session.setPropValue(setting.code, setting.desc.dataType, value)

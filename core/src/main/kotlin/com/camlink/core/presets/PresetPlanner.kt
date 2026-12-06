@@ -72,13 +72,13 @@ object PresetPlanner {
      * (Sign follows Nikon's indicator; not yet confirmed on a D5600. The first real shot corrects any error.)
      * Returns null when unavailable or pinned at the end of the scale.
      */
-    fun meterEv100(cam: CameraState): Double? {
+    fun meterEv100(cam: CameraState, sign: Double = 1.0): Double? {
         val m = cam.meterEv ?: return null
         if (!cam.isManual || kotlin.math.abs(m) >= 2.9) return null
         val f = cam.fNumber?.raw?.let(Exposure::fNumber) ?: return null
         val t = cam.shutter?.raw?.let(Exposure::shutterSeconds) ?: return null
         val iso = cam.iso?.raw?.toDouble()?.takeIf { it > 0 } ?: return null
-        return Exposure.log2(f * f / t) - Exposure.log2(iso / 100.0) + m
+        return Exposure.log2(f * f / t) - Exposure.log2(iso / 100.0) + m * sign
     }
 
     fun describeLight(ev100: Double): String = when {

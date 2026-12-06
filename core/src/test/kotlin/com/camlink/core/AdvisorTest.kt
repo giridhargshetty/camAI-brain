@@ -122,3 +122,38 @@ class FocusTest {
         assertEquals(com.camlink.core.presets.AfArea.MANUAL, com.camlink.core.presets.FocusGuide.planFor(p("night_city")).area)
     }
 }
+
+class TestShotMeterTest {
+    private val shutters = Exposure.THIRD_STOP_SHUTTERS.map(Exposure::shutterRaw)
+    private val isos = listOf(100L, 200L, 400L, 800L, 1600L, 3200L, 6400L)
+
+    private fun cam(shutterSec: Double, iso: Long): com.camlink.core.camera.CameraState {
+        fun setting(code: Int, cur: Long, allowed: List<Long>) = com.camlink.core.camera.Setting(
+            com.camlink.core.ptp.PropDesc(code, com.camlink.core.ptp.PtpType.UINT32, true, cur, cur, com.camlink.core.ptp.PropForm.Enumeration(allowed)), allowed,
+        )
+        return com.camlink.core.camera.CameraState(
+            "D5600", 1L, null,
+            setting(com.camlink.core.ptp.PtpProp.EXPOSURE_TIME, Exposure.shutterRaw(shutterSec), shutters),
+            setting(com.camlink.core.ptp.PtpProp.EXPOSURE_INDEX, iso, isos), null, battery = 3,
+        )
+    }
+
+    @Test fun underexposedMeterGivesMoreLight() {
+        // Meter at −2 (Nikon: under), so two stops more light: 1/500 → 1/125 at ISO 100.
+        val stops = com.camlink.core.presets.TestShotMeter.stopsNeeded(-2.0, 1.0)
+        assertEquals(2.0, stops, 1e-9)
+        val a = com.camlink.core.presets.TestShotMeter.settingsFor(cam(1.0 / 500, 100), stops)!!
+        assertEquals(1.0 / 125, Exposure.shutterSeconds(a.shutterRaw)!!, 0.0005)
+    }
+
+    @Test fun darkSceneRaisesIsoInsteadOfGoingBelowHandheldShutter() {
+        val a = com.camlink.core.presets.TestShotMeter.settingsFor(cam(1.0 / 60, 100), 4.0)!!
+        assertTrue(Exposure.shutterSeconds(a.shutterRaw)!! <= 1.0 / 30 + 1e-6)
+        assertTrue(a.iso >= 800)
+    }
+
+    @Test fun detectsAnInvertedMeter() {
+        assertTrue(com.camlink.core.presets.TestShotMeter.signLooksInverted(-1.5, -2.9))
+        assertTrue(!com.camlink.core.presets.TestShotMeter.signLooksInverted(-1.5, -0.2))
+    }
+}

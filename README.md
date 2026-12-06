@@ -71,6 +71,15 @@ Tap **Take test shot** on the ✨ Auto card at the top of the menu. Without a ca
 - **Light advice:** for example, "harsh direct sun: move into open shade", or "place the person 1–2 m from
   the window at 45°". It also covers light direction on the face, and golden or cool light.
 
+**The test shot is auto-exposed.** In M mode the app first tries to switch the camera to P (auto
+exposure) for the test shot, then back to M. The D5600's mode dial is physical, so that is
+normally refused. In that case the app does what Auto would: it moves shutter speed and ISO until
+the camera's own light meter reads zero, then fires.
+- **Why:** a correctly exposed test shot has no blown-out or black areas, so the measurement is accurate.
+- **Meter direction:** it is learned from the camera. If a correction moves the meter the wrong way,
+  the app reverses it and remembers.
+- **Measure light without a photo:** this only uses the camera meter after that direction has been confirmed.
+
 **Shortcut:** while the style menu is open, any photo taken with the camera's own shutter button
 is treated as the test shot. You get the same suggestions.
 
@@ -237,7 +246,7 @@ distant full-body subjects.
 
 ## Build
 ```
-./gradlew :core:test          # 47 unit tests: PTP protocol, exposure maths, styles, checklist, lens checks, face/background analysis
+./gradlew :core:test          # 50 unit tests: PTP protocol, exposure maths, styles, checklist, lens checks, face/background analysis
 ./gradlew :app:assembleDebug  # needs the Android SDK (set sdk.dir in local.properties)
 ```
 

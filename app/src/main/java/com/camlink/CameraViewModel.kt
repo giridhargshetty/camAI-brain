@@ -39,6 +39,7 @@ import com.camlink.core.rules.RuleEngine
 import com.camlink.core.rules.ShotExposure
 import com.camlink.core.presets.AutoResult
 import com.camlink.core.presets.FocusGuide
+import com.camlink.core.presets.TestShotMeter
 import com.camlink.core.presets.SceneFacts
 import com.camlink.core.presets.SkinTone
 import com.camlink.core.presets.StyleAdvisor
@@ -174,6 +175,58 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private data class AutoShot(val analysis: ShotAnalysis, val f: Double, val t: Double, val iso: Double)
     @Volatile private var autoShot: AutoShot? = null
     private var autoRetries = 0
+    /** The camera was switched to P for a test shot and goes back to M when the photo arrives. */
+    @Volatile private var restoreManual = false
+    /** Direction of the camera's meter reading: +1 = positive means overexposed. Learned from the camera. */
+    private val meterSign: Double get() = prefs.getFloat("meterSign", 1f).toDouble()
+    /** True once a meter correction has been seen to work, so the quick no-photo reading can be trusted. */
+    private val meterVerified: Boolean get() = prefs.getBoolean("meterVerified", false)
+
+    /**
+     * Gets the test shot exposed the way the camera's auto mode would. In P/A/S the camera does it
+     * already. In M it tries switching to P; if the dial won't allow that (normal on the D5600), it
+     * moves shutter and ISO until the camera's own light meter reads about zero.
+     * Runs on the camera thread. Returns a note for the status line.
+     */
+    private fun prepareTestShot(cam: Camera): String {
+        val st0 = runCatching { cam.readState() }.getOrNull() ?: return ""
+        if (!st0.isManual) return "Test shot exposed by the camera (${st0.modeName} mode)."
+        if (cam.trySetProgramMode(2L)) { restoreManual = true; return "Camera switched to P (auto exposure) for the test shot." }
+        var st = st0
+        var sign = meterSign
+        for (i in 0 until 4) {
+            val m = st.meterEv ?: return "Camera meter not available: test shot uses the current settings."
+            if (kotlin.math.abs(m) < TestShotMeter.TOLERANCE_STOPS)
+                return if (i == 0) "Current settings already match the camera's meter." else "Test shot set to the camera's metered exposure."
+            val alloc = TestShotMeter.settingsFor(st, TestShotMeter.stopsNeeded(m, sign)) ?: return ""
+            val changes = RuleEngine.manualChanges(st, alloc.shutterRaw, alloc.iso)
+            if (changes.isEmpty()) return "Test shot at the limit of handheld settings."
+            apply(cam, changes)
+            Thread.sleep(500) // let the meter settle
+            val st2 = runCatching { cam.readState() }.getOrNull() ?: return ""
+            val m2 = st2.meterEv
+            if (m2 != null) {
+                when {
+                    TestShotMeter.signLooksInverted(m, m2) -> {
+                        sign = -sign
+                        prefs.edit().putFloat("meterSign", sign.toFloat()).putBoolean("meterVerified", true).apply()
+                    }
+                    kotlin.math.abs(m2) < kotlin.math.abs(m) -> prefs.edit().putBoolean("meterVerified", true).apply()
+                    kotlin.math.abs(m2 - m) < 0.1 -> return "Camera meter isn't responding (half-press the shutter to wake it): test shot uses the current settings."
+                }
+            }
+            st = st2
+        }
+        return "Test shot set close to the camera's metered exposure."
+    }
+
+    /** Puts the camera back in M after a P-mode test shot. */
+    private fun restoreManualMode(cam: Camera) {
+        if (!restoreManual) return
+        restoreManual = false
+        if (!cam.trySetProgramMode(1L)) _ui.update { it.copy(status = "Turn the mode dial back to M so the app can set the exposure.") }
+    }
+
     /** Where the subject was in the last photo, to notice when the focus point should move. */
     private var lastFocusZone: String? = null
 
@@ -413,7 +466,8 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch(camThread + onError) {
                 CrashLog.stage("measure light: reading camera meter")
                 val st = runCatching { cam.readState() }.getOrNull()
-                val ev = st?.let { PresetPlanner.meterEv100(it) }
+                // The no-photo reading depends on the meter's direction, so use it only once that is confirmed.
+                val ev = st?.takeIf { meterVerified }?.let { PresetPlanner.meterEv100(it, meterSign) }
                 if (st != null && ev != null) {
                     CrashLog.stage("measure light: planning from meter EV ${"%.1f".format(ev)}")
                     val plan = PresetPlanner.plan(preset, ev, st)
@@ -432,6 +486,8 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         CrashLog.done()
         _ui.update { it.copy(phase = Phase.METERING, status = "Taking a test shot to measure the light…") }
         viewModelScope.launch(camThread + onError) {
+            val note = prepareTestShot(cam)
+            if (note.isNotEmpty()) _ui.update { it.copy(status = "Taking a test shot to measure the light… $note") }
             runCatching { cam.capture() }.onFailure { e ->
                 _ui.update { it.copy(status = "Camera didn't fire (${e.message}). Press the shutter on the camera yourself — the next photo will be the test shot.") }
             }
@@ -494,6 +550,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private fun process(cam: Camera, name: String, img: AnalyzedImage) {
         _ui.update { it.copy(lastFacts = ShotFacts(img.lens.focalMm, img.lens.flashFired)) }
         // In the style menu, a photo taken with the camera's own shutter button is a test shot for Auto.
+        restoreManualMode(cam)
         val u0 = _ui.value
         if (u0.autoPending || (u0.preset == null && !u0.showPhotos)) { handleAuto(cam, img, allowRetry = u0.autoPending); return }
         val state = cam.readState()
@@ -588,6 +645,8 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         autoRetries = 0
         _ui.update { it.copy(autoPending = true, auto = null, status = "Auto: taking a test shot to read the scene and the light…") }
         viewModelScope.launch(camThread + onError) {
+            val note = prepareTestShot(cam)
+            _ui.update { it.copy(status = "Auto: taking a test shot… $note".trim()) }
             runCatching { cam.capture() }.onFailure { e ->
                 _ui.update { it.copy(status = "Camera didn't fire (${e.message}). Press the shutter on the camera: the next photo is the test shot.") }
             }

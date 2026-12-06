@@ -15,7 +15,7 @@ import com.google.mediapipe.tasks.vision.imagesegmenter.ImageSegmenter
 import java.io.Closeable
 
 /** What MediaPipe found in one photo. [labels] is one SegLabel per pixel at the bitmap's size. */
-data class SceneDetection(val face: FaceGeometry?, val labels: ByteArray?)
+data class SceneDetection(val face: FaceGeometry?, val labels: ByteArray?, val faceCount: Int = if (face != null) 1 else 0)
 
 /**
  * MediaPipe Face Landmarker + multiclass selfie segmenter, both on-device.
@@ -59,11 +59,12 @@ class SceneModels(context: Context) : Closeable {
         val own = bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return SceneDetection(null, null)
         val image = BitmapImageBuilder(own).build()
 
+        var faceCount = 0
         val face = landmarker?.let { lm ->
             CrashLog.stage("mediapipe: face landmarks on ${w}x$h photo")
             runCatching {
                 // Biggest face = the subject.
-                lm.detect(image).faceLandmarks().maxByOrNull { pts ->
+                lm.detect(image).faceLandmarks().also { faceCount = it.size }.maxByOrNull { pts ->
                     (pts.maxOf { it.x() } - pts.minOf { it.x() }) * (pts.maxOf { it.y() } - pts.minOf { it.y() })
                 }?.let { pts ->
                     val box = Box(
@@ -91,7 +92,7 @@ class SceneModels(context: Context) : Closeable {
         image.close()
         if (!own.isRecycled) own.recycle()
         CrashLog.done()
-        return SceneDetection(face, labels)
+        return SceneDetection(face, labels, faceCount)
     }
 
     /** Nearest-neighbour resize, in case the mask comes back at model resolution. */

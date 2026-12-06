@@ -37,6 +37,11 @@ import com.camlink.core.ptp.PtpTransport
 import com.camlink.core.rules.Change
 import com.camlink.core.rules.RuleEngine
 import com.camlink.core.rules.ShotExposure
+import com.camlink.core.presets.AutoResult
+import com.camlink.core.presets.SceneFacts
+import com.camlink.core.presets.SkinTone
+import com.camlink.core.presets.StyleAdvisor
+import com.camlink.core.analysis.ShotAnalysis
 import com.camlink.core.library.PhotoGroup
 import com.camlink.core.library.PhotoLibrary
 import com.camlink.core.library.CardFile
@@ -102,7 +107,15 @@ data class UpdateUi(
     val needsPermission: Boolean = false,
 )
 
+/** Result of "Auto": the suggested styles and light advice, with the test photo. */
+data class AutoUi(val result: AutoResult, val preview: Bitmap, val fromCamera: Boolean)
+
 data class UiState(
+    /** Face brightness adjustment for the subject's skin. */
+    val skinTone: SkinTone = SkinTone.MEDIUM,
+    /** Waiting for the Auto test shot. */
+    val autoPending: Boolean = false,
+    val auto: AutoUi? = null,
     /** The photo browser is open. */
     val showPhotos: Boolean = false,
     val card: CardState = CardState(),
@@ -154,6 +167,11 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private val styleStore = StyleStore(app)
     val updater = Updater(app)
 
+    /** The Auto test shot, kept so choosing a suggestion needs no second test shot. */
+    private data class AutoShot(val analysis: ShotAnalysis, val f: Double, val t: Double, val iso: Double)
+    @Volatile private var autoShot: AutoShot? = null
+    private var autoRetries = 0
+
     /** Every camera call runs on this one thread: PTP is strictly one transaction at a time. */
     private val camThread = Executors.newSingleThreadExecutor { Thread(it, "camera-ptp") }.asCoroutineDispatcher()
     private var pipe: AndroidBulkPipe? = null
@@ -190,6 +208,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                     else t
                 },
                 useMediaPipe = useMp,
+                skinTone = runCatching { SkinTone.valueOf(prefs.getString("skin", "MEDIUM")!!) }.getOrDefault(SkinTone.MEDIUM),
             )
         }
         if (useMp) loadModels()
@@ -468,9 +487,10 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun process(cam: Camera, name: String, img: AnalyzedImage) {
         _ui.update { it.copy(lastFacts = ShotFacts(img.lens.focalMm, img.lens.flashFired)) }
+        if (_ui.value.autoPending) { handleAuto(cam, img); return }
         val state = cam.readState()
         val ui = _ui.value
-        val preset = ui.preset ?: Presets.ALL.first()
+        val preset = (ui.preset ?: Presets.ALL.first()).withSkinTone(ui.skinTone)
         val exp = img.exposure
         val lighting = LightingAnalyzer.assess(img.analysis, preset.isPortrait).advice
         val source = if (img.analysis.segmented) "MediaPipe face + background" else "basic face detector"
@@ -540,6 +560,95 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setAutoApply(v: Boolean) = _ui.update { it.copy(autoApply = v) }
     fun setImportRaw(v: Boolean) = _ui.update { it.copy(importRaw = v) }
+
+    // ---- Skin tone ------------------------------------------------------------------------
+
+    fun setSkinTone(t: SkinTone) {
+        prefs.edit().putString("skin", t.name).apply()
+        _ui.update { it.copy(skinTone = t) }
+    }
+
+    // ---- Auto: pick a style from a test shot ------------------------------------------------
+
+    /** Takes a test shot; the photo is read by [handleAuto] instead of the normal per-shot tuning. */
+    fun autoSuggest() {
+        val cam = camera ?: return
+        autoRetries = 0
+        _ui.update { it.copy(autoPending = true, auto = null, status = "Auto: taking a test shot to read the scene and the light…") }
+        viewModelScope.launch(camThread + onError) {
+            runCatching { cam.capture() }.onFailure { e ->
+                _ui.update { it.copy(status = "Camera didn't fire (${e.message}). Press the shutter on the camera: the next photo is the test shot.") }
+            }
+        }
+    }
+
+    /** Auto from a photo on the phone (no camera needed). Needs the camera settings stored in the photo. */
+    fun autoFromPhoto(uri: Uri) = viewModelScope.launch(Dispatchers.Default + onError) {
+        _ui.update { it.copy(status = "Reading the photo…") }
+        val img = store.readUri(uri)?.let { BitmapAnalyzer.analyze(it, activeModels) }
+        if (img == null) { _ui.update { it.copy(status = "Couldn't read that photo") }; return@launch }
+        handleAuto(null, img)
+    }
+
+    fun cancelAuto() { autoShot = null; _ui.update { it.copy(auto = null, autoPending = false, status = null) } }
+
+    private fun handleAuto(cam: Camera?, img: AnalyzedImage) {
+        val state = cam?.let { runCatching { it.readState() }.getOrNull() }
+        val f = img.exposure.fNumber ?: state?.fNumber?.raw?.let(Exposure::fNumber)
+        val t = img.exposure.exposureSec ?: state?.shutter?.raw?.let(Exposure::shutterSeconds)
+        val iso = (img.exposure.iso ?: state?.iso?.raw)?.toDouble()
+        if (f == null || t == null || iso == null) {
+            _ui.update {
+                it.copy(autoPending = false, status = if (cam == null)
+                    "That photo has no camera settings stored (apps like WhatsApp remove them). Use a photo straight from a camera."
+                    else "The test shot has no exposure info; can't read the light")
+            }
+            return
+        }
+        val mean = img.analysis.meanLuma
+        // Nearly black or white test shot: the light can't be read reliably. Fix the shutter and shoot again.
+        if (cam != null && state != null && state.isManual && (mean < 0.05 || mean > 0.92) && autoRetries < 2) {
+            val stops = Exposure.log2(Exposure.srgbToLinear(0.46) / Exposure.srgbToLinear(mean.coerceIn(0.01, 0.99))) * 1.5
+            val shutter = state.shutter
+            val target = t * Math.pow(2.0, stops)
+            val raw = shutter?.allowed?.minByOrNull { r -> Exposure.shutterSeconds(r)?.let { kotlin.math.abs(Exposure.log2(it / target)) } ?: 99.0 }
+            if (shutter != null && raw != null && raw != shutter.raw && shutter.writable) {
+                autoRetries++
+                _ui.update { it.copy(status = "Test shot was too ${if (stops > 0) "dark" else "bright"}: retrying at ${Exposure.formatShutterRaw(raw)}…") }
+                runCatching { cam.set(shutter, raw); cam.capture() }
+                    .onFailure { e -> _ui.update { it.copy(status = "Retry failed (${e.message}). Press the shutter on the camera.") } }
+                return
+            }
+        }
+        val ev = Planner.meteredEv100(f, t, iso, mean, 0.46)
+        val result = StyleAdvisor.suggest(SceneFacts(img.analysis, ev, img.faceCount, img.warmth, img.topLuma))
+        autoShot = AutoShot(img.analysis, f, t, iso)
+        _ui.update { it.copy(autoPending = false, auto = AutoUi(result, img.preview, cam != null), status = null) }
+    }
+
+    /** Uses a suggested style; with the camera connected, it is set up straight from the test shot. */
+    fun useSuggestion(p: com.camlink.core.presets.Preset) {
+        val shot = autoShot
+        val fromCamera = _ui.value.auto?.fromCamera == true
+        _ui.update { it.copy(auto = null) }
+        choosePreset(p)
+        val cam = camera ?: return
+        if (shot == null || !fromCamera) return
+        viewModelScope.launch(camThread + onError) {
+            val st = cam.readState()
+            val eff = p.withSkinTone(_ui.value.skinTone)
+            val ev = Planner.meteredEv100(shot.analysis, shot.f, shot.t, shot.iso, eff.faceTargetLuma, eff.sceneTargetLuma, eff.meterFace, eff.meterBackground)
+            val plan = PresetPlanner.plan(eff, ev, st)
+            val applied = apply(cam, plan.changes)
+            _ui.update {
+                it.copy(
+                    plan = plan.copy(notes = listOf("Measured from the Auto test shot.") + plan.notes),
+                    phase = Phase.SHOOTING, camera = cam.readState(),
+                    status = if (applied) "Ready for \"${p.title}\": ${plan.summary}" else "Some settings were refused by the camera",
+                )
+            }
+        }
+    }
 
     // ---- Photo browser -----------------------------------------------------------------------
 

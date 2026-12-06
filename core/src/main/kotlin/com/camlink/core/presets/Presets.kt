@@ -43,6 +43,20 @@ enum class DriveNeed(val label: String, val values: List<Long>) {
     TIMER("Self-timer", listOf(DriveMode.NIKON_TIMER)),
 }
 
+/**
+ * Skin reflects different amounts of light. Each style's face brightness is set for medium skin;
+ * this shifts it so light skin isn't dull and deep skin isn't washed out (Zone System: light skin
+ * sits about one stop over middle grey, deep skin around or below it).
+ */
+enum class SkinTone(val label: String, val stops: Double) {
+    LIGHT("Light", +0.33),
+    MEDIUM("Medium", 0.0),
+    DEEP("Deep", -0.67),
+}
+
+/** D5600 built-in flash sync speed: faster shutter speeds would cut off the flash. */
+const val FLASH_SYNC_SEC = 1.0 / 200
+
 /** Menu sections. */
 enum class StyleCategory(val label: String) {
     PORTRAITS("Portraits"),
@@ -92,6 +106,16 @@ data class Preset(
     /** Reference photo's physical aperture diameter (focal ÷ f-number), to compare background blur. */
     val refBlurDiameterMm: Double? = null,
 ) {
+    /** Fastest shutter this style may use: flash styles are held to the flash sync speed. */
+    val fastestShutterSec: Double? get() = if (flash == FlashNeed.UP) FLASH_SYNC_SEC else null
+
+    /** The same look, with the face brightness adjusted for [tone]. */
+    fun withSkinTone(tone: SkinTone): Preset {
+        if (tone.stops == 0.0 || !meterFace) return this
+        val lin = Exposure.srgbToLinear(faceTargetLuma) * Math.pow(2.0, tone.stops)
+        return copy(faceTargetLuma = Exposure.linearToSrgb(lin).coerceIn(0.25, 0.80))
+    }
+
     /** Styles about a person: lighting advice is given for these. */
     val isPortrait: Boolean get() = (meterFace || flash == FlashNeed.UP) && !meterBackground
 
@@ -100,6 +124,7 @@ data class Preset(
         sceneTargetLuma = sceneTargetLuma,
         minShutterSec = minShutterSec,
         maxIso = maxIso,
+        fastestShutterSec = fastestShutterSec,
         maxClippedFraction = maxClippedFraction,
         ignoreBackgroundClipping = meterFace && !meterBackground,
         meterBackground = meterBackground,
@@ -122,14 +147,14 @@ object Presets {
         ),
         Preset(
             "indoor_model", "Indoor model", "Window light, natural look",
-            ApertureChoice.WIDEST, minShutterSec = 1.0 / 125, maxIso = 3200, meterFace = true, faceTargetLuma = 0.52,
+            ApertureChoice.WIDEST, minShutterSec = 1.0 / 125, maxIso = 6400, meterFace = true, faceTargetLuma = 0.52,
             focal = FocalIntent.Tele, flash = FlashNeed.DOWN, pictureControl = "Portrait", idealF = 1.8,
             tips = listOf("Model facing a window, or side-on to it for more shape", "Switch off mixed room lights if the colour looks odd"),
             colors = 0xFFE8D5C0 to 0xFF7A6A5A, emoji = "🪟", category = StyleCategory.PORTRAITS,
         ),
         Preset(
             "sunset", "Landscape sunset", "Rich colours, sky not blown out",
-            ApertureChoice.MIDDLE_F8, minShutterSec = 1.0 / 30, maxIso = 400, meterFace = false, sceneTargetLuma = 0.34,
+            ApertureChoice.MIDDLE_F8, minShutterSec = 1.0 / 20, maxIso = 400, meterFace = false, sceneTargetLuma = 0.34,
             maxClippedFraction = 0.004, whiteBalance = WhiteBalance.DAYLIGHT, flash = FlashNeed.DOWN, pictureControl = "Landscape",
             tips = listOf("Brace the camera or use a tripod", "White balance is set to Daylight so Auto doesn't wash out the warm colours"),
             colors = 0xFFFF8C42 to 0xFF5B2A86, emoji = "🌅", category = StyleCategory.PLACES,
@@ -144,14 +169,14 @@ object Presets {
         ),
         Preset(
             "kids", "Kids", "Freeze fast movement",
-            ApertureChoice.WIDEST, minShutterSec = 1.0 / 500, maxIso = 3200, meterFace = true, faceTargetLuma = 0.56,
+            ApertureChoice.WIDEST, minShutterSec = 1.0 / 500, maxIso = 6400, meterFace = true, faceTargetLuma = 0.56,
             focusMode = FocusMode.AF_C, flash = FlashNeed.DOWN, drive = DriveNeed.CONTINUOUS, pictureControl = "Standard", idealF = 2.8,
             tips = listOf("Get down to their eye level", "Hold the shutter for bursts; keep the best frame"),
             colors = 0xFFFFD166 to 0xFF06D6A0, emoji = "🧒", category = StyleCategory.ACTION,
         ),
         Preset(
             "party", "Party lights", "Moody, lights glow, background dark",
-            ApertureChoice.WIDEST, minShutterSec = 1.0 / 60, maxIso = 3200, meterFace = true, faceTargetLuma = 0.48,
+            ApertureChoice.WIDEST, minShutterSec = 1.0 / 60, maxIso = 6400, meterFace = true, faceTargetLuma = 0.48,
             sceneTargetLuma = 0.30, maxClippedFraction = 0.03,
             focal = FocalIntent.Tele, flash = FlashNeed.DOWN, pictureControl = "Standard", idealF = 1.8,
             tips = listOf("Keep string lights far behind your subject for round bokeh", "Some blown-out bulbs are expected and allowed"),
@@ -209,7 +234,7 @@ object Presets {
         ),
         Preset(
             "high_key", "High-key", "Bright, airy, light background",
-            ApertureChoice.WIDEST, minShutterSec = 1.0 / 200, maxIso = 1600, meterFace = true, faceTargetLuma = 0.66,
+            ApertureChoice.WIDEST, minShutterSec = 1.0 / 200, maxIso = 1600, meterFace = true, faceTargetLuma = 0.70,
             sceneTargetLuma = 0.62, maxClippedFraction = 0.02, focal = FocalIntent.Tele, flash = FlashNeed.DOWN,
             pictureControl = "Portrait", idealF = 2.8,
             tips = listOf("Use a white wall or bright sky as the background", "Light clothes and soft front light work best",
@@ -295,7 +320,7 @@ object Presets {
         // ---- Action ----
         Preset(
             "sports", "Sports", "Freeze the action",
-            ApertureChoice.WIDEST, minShutterSec = 1.0 / 1000, maxIso = 3200, meterFace = true, faceTargetLuma = 0.52,
+            ApertureChoice.WIDEST, minShutterSec = 1.0 / 1000, maxIso = 6400, meterFace = true, faceTargetLuma = 0.52,
             focusMode = FocusMode.AF_C, focal = FocalIntent.Tele, flash = FlashNeed.DOWN, drive = DriveNeed.CONTINUOUS,
             pictureControl = "Standard", idealF = 2.8,
             tips = listOf("Half-press to let AF-C track the player, then shoot bursts", "Anticipate: pre-focus where the action will be"),
@@ -303,7 +328,7 @@ object Presets {
         ),
         Preset(
             "pets", "Pets", "Sharp eyes, no motion blur",
-            ApertureChoice.WIDEST, minShutterSec = 1.0 / 500, maxIso = 3200, meterFace = false, sceneTargetLuma = 0.46,
+            ApertureChoice.WIDEST, minShutterSec = 1.0 / 1000, maxIso = 6400, meterFace = false, sceneTargetLuma = 0.46,
             focusMode = FocusMode.AF_C, focal = FocalIntent.Tele, flash = FlashNeed.DOWN, drive = DriveNeed.CONTINUOUS,
             pictureControl = "Standard", idealF = 2.8,
             tips = listOf("Get down to their eye level and focus on the nearest eye", "A squeak or treat gets the ears up",
@@ -312,7 +337,7 @@ object Presets {
         ),
         Preset(
             "stage", "Stage & events", "Performers under stage lights",
-            ApertureChoice.WIDEST, minShutterSec = 1.0 / 250, maxIso = 3200, meterFace = true, faceTargetLuma = 0.50,
+            ApertureChoice.WIDEST, minShutterSec = 1.0 / 250, maxIso = 6400, meterFace = true, faceTargetLuma = 0.50,
             maxClippedFraction = 0.03, focusMode = FocusMode.AF_C, focal = FocalIntent.Tele, flash = FlashNeed.DOWN,
             pictureControl = "Standard", idealF = 1.8,
             tips = listOf("Stage lights change fast: the app re-adjusts after every shot", "No flash: it flattens stage lighting and distracts performers"),

@@ -71,9 +71,11 @@ fun App(vm: CameraViewModel) {
         }
     }
     val crash = ui.crashReport
+    val auto = ui.auto
     when {
         crash != null -> CrashDialog(crash, vm)
         ui.update.open -> UpdateDialog(ui, vm)
+        auto != null -> AutoDialog(auto, ui, vm)
         !ui.showPhotos -> CameraTodoPopup(ui, vm)
     }
 }
@@ -230,6 +232,9 @@ private fun StylePicker(ui: UiState, vm: CameraViewModel) {
     val imageOnly = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
 
     var deleteStyle by remember { mutableStateOf<Preset?>(null) }
+    val pickAutoPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.autoFromPhoto(uri)
+    }
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
@@ -244,6 +249,10 @@ private fun StylePicker(ui: UiState, vm: CameraViewModel) {
                 Text("Pick the look you want", style = MaterialTheme.typography.titleLarge, color = Color.White)
                 Text("Long-press a card to give it your own sample photo", color = Color.Gray, fontSize = 13.sp)
             }
+        }
+
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            AutoCard(ui, onCamera = vm::autoSuggest, onPhoto = { pickAutoPhoto.launch(imageOnly) })
         }
 
         // My styles first: your own example photos, saved from "Match my own photo".
@@ -389,6 +398,7 @@ private fun ShootScreen(ui: UiState, vm: CameraViewModel) {
                     }
                     Switch(checked = ui.useMediaPipe, onCheckedChange = vm::setUseMediaPipe)
                 }
+                SkinToneRow(ui, vm)
                 ui.camera?.let { SettingsPanel(it, vm) }
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = vm::capture, enabled = connected, modifier = Modifier.fillMaxWidth()) { Text("Fire shutter from phone") }
@@ -479,5 +489,84 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF1E1E1E)).padding(14.dp)) {
         Text(title, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
         content()
+    }
+}
+
+/** "Auto": a test shot picks the style and says how to get better light. */
+@Composable
+private fun AutoCard(ui: UiState, onCamera: () -> Unit, onPhoto: () -> Unit) {
+    val connected = ui.conn is Conn.Connected
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF3A2F0B), Color(0xFF1F3A2E)))).padding(14.dp),
+    ) {
+        Text("✨ Auto: find the best style", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text(
+            "Takes a test shot, reads the scene (faces, framing, backlight, colour of the light) and the light level, " +
+                "then suggests a style, sets the camera from the same shot, and tells you how to get better light.",
+            color = Color.LightGray, fontSize = 12.sp,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = onCamera, enabled = connected && !ui.autoPending) {
+                Text(if (ui.autoPending) "Waiting for test shot…" else "Take test shot")
+            }
+            OutlinedButton(onClick = onPhoto, enabled = !ui.autoPending) { Text("From a photo") }
+        }
+        if (!connected) Text("Connect the camera for a test shot, or pick a photo taken in this light.", color = Color.Gray, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun AutoDialog(auto: com.camlink.AutoUi, ui: UiState, vm: CameraViewModel) {
+    val r = auto.result
+    AlertDialog(
+        onDismissRequest = vm::cancelAuto,
+        title = { Text("Suggested style") },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+                Image(
+                    auto.preview.safeImage(), null, contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp).clip(RoundedCornerShape(8.dp)),
+                )
+                Text(r.summary, color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                Spacer(Modifier.height(8.dp))
+                Text("${r.best.preset.emoji}  ${r.best.preset.title}", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color.White)
+                Text(r.best.why, color = Color.LightGray, fontSize = 13.sp)
+                Button(onClick = { vm.useSuggestion(r.best.preset) }, modifier = Modifier.padding(top = 6.dp)) {
+                    Text(if (auto.fromCamera) "Use it and set the camera" else "Use this style")
+                }
+                if (r.alternatives.isNotEmpty()) {
+                    Text("Or", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                    r.alternatives.forEach { alt ->
+                        TextButton(onClick = { vm.useSuggestion(alt.preset) }) {
+                            Text("${alt.preset.emoji} ${alt.preset.title}: ${alt.why}", fontSize = 13.sp)
+                        }
+                    }
+                }
+                Text("Light", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+                r.lightAdvice.forEach { Text("• $it", fontSize = 13.sp, color = Color.LightGray, modifier = Modifier.padding(top = 3.dp)) }
+                if (r.best.preset.meterFace) Text(
+                    "Skin tone: ${ui.skinTone.label}. Change it on the shoot screen if faces come out too bright or too dark.",
+                    fontSize = 11.sp, color = Color.Gray, modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = vm::cancelAuto) { Text("Close") } },
+    )
+}
+
+/** Shifts face exposure so light skin isn't dull and deep skin isn't washed out. */
+@Composable
+private fun SkinToneRow(ui: UiState, vm: CameraViewModel) {
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Text("Skin tone", color = Color.White)
+        Text("Faces are exposed to look natural for this skin tone", color = Color.Gray, fontSize = 11.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.camlink.core.presets.SkinTone.entries.forEach { t ->
+                FilterChip(ui.skinTone == t, { vm.setSkinTone(t) }, { Text(t.label) })
+            }
+        }
     }
 }

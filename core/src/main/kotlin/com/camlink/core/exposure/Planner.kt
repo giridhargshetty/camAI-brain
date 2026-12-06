@@ -52,8 +52,11 @@ object Planner {
         isoValues: List<Long>,
         minShutterSec: Double,
         maxIso: Long,
+        /** Fastest shutter allowed, e.g. the flash sync speed. Null = no limit. */
+        fastestSec: Double? = null,
     ): Allocation? {
         val shutters = shutterRaws.mapNotNull { r -> Exposure.shutterSeconds(r)?.let { r to it } }
+            .filter { fastestSec == null || it.second >= fastestSec * 0.99 }
         val isos = isoValues.filter { it in 50..maxIso }.sorted()
         if (shutters.isEmpty() || isos.isEmpty()) return null
         val notes = ArrayList<String>()

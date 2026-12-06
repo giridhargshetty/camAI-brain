@@ -53,7 +53,7 @@ class PresetTest {
 
     @Test fun `kids indoors hits the ISO ceiling and says so`() {
         val p = PresetPlanner.plan(Presets.ALL.first { it.id == "kids" }, ev100 = 6.0, cam = cam())
-        assertTrue(p.summary.endsWith("ISO 3200"))
+        assertTrue(p.summary.endsWith("ISO 6400"), p.summary)
         assertTrue(p.notes.any { it.startsWith("Not enough light") })
         assertTrue(p.changes.any { it.label == "Focus → AF-C" })
     }

@@ -20,7 +20,9 @@ on-device, and fine-tunes the settings for the next one.
 | **Processing** | Fully on-device: no account, no cloud, no internet except update checks |
 
 ## Features
+- **Auto style.** A test shot picks the best style, sets the camera, and explains how to get better light.
 - **29 shooting styles** in six groups, plus your own styles built from any example photo.
+- **Skin tone setting** (light / medium / deep), so faces look natural, not dull or washed out.
 - **Through-the-lens metering.** Uses the camera's meter or a test shot, then plans exposure for the chosen look.
 - **Shot-by-shot tuning.** Each imported photo is measured, and the next shot is corrected.
 - **Face and background analysis** with Google MediaPipe: skin-only face exposure, backlight and light-direction advice.
@@ -51,6 +53,51 @@ After that, the app offers new versions itself.
 4. Shoot normally with the camera's shutter button. Each JPEG is imported to `Pictures/CamLink`
    and analysed, and the settings are adjusted for the next shot.
    Shoot **RAW+JPEG** (RAW+F); RAW-only works only in M mode.
+
+## Auto: let the test shot choose
+Tap **Take test shot** on the ✨ Auto card at the top of the menu. Without a camera, tap
+**From a photo** and pick a photo taken in the same light.
+
+**What the app reads from the test shot:**
+- **Light level** (EV): from bright sun down to night.
+- **Faces:** how many, and how much of the frame they fill. This separates headshot, full-length, couple, group and environmental.
+- **Backlight:** background brightness compared with the face.
+- **Colour of the light:** golden hour, cool shade, or orange indoor bulbs.
+- **Brightness of the sky,** and blown-out areas.
+
+**What you get:**
+- **Best style:** the best match and the reason, plus up to three alternatives.
+- **Camera set from the same shot:** tapping a style configures the camera immediately, with no second test shot.
+- **Light advice:** for example, "harsh direct sun: move into open shade", or "place the person 1–2 m from
+  the window at 45°". It also covers light direction on the face, and golden or cool light.
+
+If the test shot comes out almost black or white, the app changes the shutter speed and shoots again
+(M mode, at most twice).
+
+These are rules of thumb, not a trained scene classifier. That is why alternatives are always shown.
+
+## How the styles are tuned
+Each style's exposure is set so faces and scenes land where photographers normally put them:
+- **Skin.** By default, skin is exposed for medium skin, about ⅔ stop above middle grey.
+  Choose **Skin tone** on the shoot screen: *Light* adds ⅓ stop, *Deep* takes off ⅔ stop. This
+  follows the Zone System: light skin sits about one stop over middle grey, deep skin at or below it.
+- **Shutter speed floors** guard against blur from movement:
+  - posing portrait: 1/125–1/250 s;
+  - kids: 1/500 s;
+  - running pets and sports: 1/1000 s;
+  - handheld sunset at wide angle: 1/20 s (the kit lens has vibration reduction).
+- **ISO limits.** The D5600 stays usable up to **ISO 6400**, so action and low-light styles may go that
+  high: a sharp, slightly grainy shot beats a blurred one. Landscape, sunset, product and night city
+  stay at ISO 100–400 for clean detail.
+- **Aperture.**
+  - **f/8 for scenery and groups:** sharpest on the kit lens, before diffraction softens a 24 MP DX sensor.
+  - **Widest available for portraits:** the most background blur the lens allows.
+- **Flash styles** never go faster than **1/200 s**, the D5600's flash sync speed.
+- **White balance.**
+  - **Daylight** for sunsets, so Auto doesn't neutralise the warm colours.
+  - **Cloudy** for golden-hour and backlit portraits, to keep skin warm.
+- **Highlight protection.** Bridal, low-key, sunset and landscape styles refuse to brighten a shot
+  that is already blowing out (gold jewellery, white fabric, skies).
 
 ## Styles
 | Group | Styles |
@@ -161,7 +208,7 @@ distant full-body subjects.
 
 ## Build
 ```
-./gradlew :core:test          # 35 unit tests: PTP protocol, exposure maths, styles, checklist, lens checks, face/background analysis
+./gradlew :core:test          # 43 unit tests: PTP protocol, exposure maths, styles, checklist, lens checks, face/background analysis
 ./gradlew :app:assembleDebug  # needs the Android SDK (set sdk.dir in local.properties)
 ```
 

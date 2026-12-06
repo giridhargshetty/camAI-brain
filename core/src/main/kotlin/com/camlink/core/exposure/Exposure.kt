@@ -51,6 +51,11 @@ object Exposure {
         values.minByOrNull { abs(metric(it) - target) }
 
     /** sRGB-encoded value (0..1) to linear light. */
+    fun linearToSrgb(v: Double): Double {
+        val c = v.coerceIn(0.0, 1.0)
+        return if (c <= 0.0031308) c * 12.92 else 1.055 * Math.pow(c, 1 / 2.4) - 0.055
+    }
+
     fun srgbToLinear(v: Double): Double {
         val c = v.coerceIn(0.0, 1.0)
         return if (c <= 0.04045) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)

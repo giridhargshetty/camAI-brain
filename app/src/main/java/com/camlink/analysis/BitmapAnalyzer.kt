@@ -23,6 +23,12 @@ data class AnalyzedImage(
     val preview: Bitmap,
     val exposure: ShotExposure,
     val lens: LensFacts = LensFacts(null, null, null),
+    /** Faces found (the analysis uses the largest). */
+    val faceCount: Int = 0,
+    /** Linear red ÷ blue over the frame: colour of the light. */
+    val warmth: Double? = null,
+    /** Mean brightness (0–1) of the top quarter of the frame. */
+    val topLuma: Double? = null,
 )
 
 /** Decodes a JPEG, finds the main face and measures brightness. Runs off the main thread. */
@@ -54,16 +60,30 @@ object BitmapAnalyzer {
         val px = IntArray(w * h)
         bmp.getPixels(px, 0, w, 0, 0, w, h)
         val luma = ByteArray(w * h)
+        val lin = DoubleArray(256) { com.camlink.core.exposure.Exposure.srgbToLinear(it / 255.0) }
+        var sumR = 0.0; var sumB = 0.0; var topSum = 0L
+        val topEnd = (h / 4) * w
         for (i in px.indices) {
             val c = px[i]
-            val y = (0.2126 * ((c shr 16) and 0xFF) + 0.7152 * ((c shr 8) and 0xFF) + 0.0722 * (c and 0xFF)).toInt()
-            luma[i] = y.coerceIn(0, 255).toByte()
+            val r = (c shr 16) and 0xFF
+            val b = c and 0xFF
+            val y = (0.2126 * r + 0.7152 * ((c shr 8) and 0xFF) + 0.0722 * b).toInt().coerceIn(0, 255)
+            luma[i] = y.toByte()
+            // Ignore blown and black pixels for colour: they carry no colour information.
+            if (y in 8..247) { sumR += lin[r]; sumB += lin[b] }
+            if (i < topEnd) topSum += y
         }
+        val warmth = if (sumB > 0) sumR / sumB else null
+        val topLuma = if (topEnd > 0) topSum / 255.0 / topEnd else null
 
         val scene = models?.takeIf { it.available }?.let { runCatching { it.detect(bmp) }.getOrNull() }
-        val faceBox = scene?.face?.box ?: if (scene?.labels == null) findFace(bmp) else null
+        var faceCount = scene?.faceCount ?: 0
+        val faceBox = scene?.face?.box ?: if (scene?.labels == null) findFace(bmp)?.also { (_, n) -> faceCount = n }?.first else null
         val analysis = LumaAnalyzer.analyze(luma, w, h, faceBox, scene?.labels, scene?.face?.splitX)
-        return AnalyzedImage(analysis, overlay(bmp, analysis.face, scene?.face?.splitX), readExposure(exif), readLens(exif))
+        return AnalyzedImage(
+            analysis, overlay(bmp, analysis.face, scene?.face?.splitX), readExposure(exif), readLens(exif),
+            faceCount = if (analysis.face != null) maxOf(1, faceCount) else 0, warmth = warmth, topLuma = topLuma,
+        )
     }
 
     fun readExposure(exif: ExifInterface?): ShotExposure {
@@ -97,12 +117,14 @@ object BitmapAnalyzer {
         if (degrees == 0) b else Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
 
     /** Largest face, reduced to the skin area (forehead to chin, between the cheeks). */
-    private fun findFace(b: Bitmap): Box? {
+    /** Largest face (reduced to the skin area) and how many faces were found. */
+    private fun findFace(b: Bitmap): Pair<Box, Int>? {
         val rgb565 = b.copy(Bitmap.Config.RGB_565, false) ?: return null
         val faces = arrayOfNulls<FaceDetector.Face>(5)
         val n = runCatching { FaceDetector(rgb565.width, rgb565.height, faces.size).findFaces(rgb565, faces) }.getOrDefault(0)
         rgb565.recycle()
-        val face = faces.take(n).filterNotNull().filter { it.confidence() >= 0.3f }.maxByOrNull { it.eyesDistance() } ?: return null
+        val good = faces.take(n).filterNotNull().filter { it.confidence() >= 0.3f }
+        val face = good.maxByOrNull { it.eyesDistance() } ?: return null
         val mid = PointF().also { face.getMidPoint(it) }
         val e = face.eyesDistance()
         return Box(
@@ -110,6 +132,6 @@ object BitmapAnalyzer {
             (mid.y - 0.4f * e).toInt(),
             (mid.x + 0.9f * e).toInt(),
             (mid.y + 1.3f * e).toInt(),
-        )
+        ) to good.size
     }
 }

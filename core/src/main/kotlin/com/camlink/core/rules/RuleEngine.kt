@@ -18,6 +18,8 @@ data class Requirements(
     /** Slowest shutter speed allowed, in seconds. 1/125 freezes a posing model. */
     val minShutterSec: Double = 1.0 / 125,
     val maxIso: Long = 3200,
+    /** Fastest shutter allowed (flash sync), in seconds. Null = no limit. */
+    val fastestShutterSec: Double? = null,
     /** Don't brighten a shot that already has more than [maxClippedFraction] of blown-out pixels. */
     val protectHighlights: Boolean = true,
     val maxClippedFraction: Double = 0.01,
@@ -103,7 +105,7 @@ object RuleEngine {
         val iso0 = (shot.iso ?: isoS.raw).toDouble()
         val wantedGain = Exposure.log2(t0 * iso0) + stops
 
-        val alloc = Planner.allocate(wantedGain, shutterS.allowed, isoS.allowed, req.minShutterSec, req.maxIso)
+        val alloc = Planner.allocate(wantedGain, shutterS.allowed, isoS.allowed, req.minShutterSec, req.maxIso, req.fastestShutterSec)
             ?: return emptyList<Change>().also { notes += "No ISO value within your max ISO ${req.maxIso}" }
         notes += alloc.notes
         return manualChanges(cam, alloc.shutterRaw, alloc.iso)

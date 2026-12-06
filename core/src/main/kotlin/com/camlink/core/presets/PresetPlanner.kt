@@ -54,7 +54,7 @@ object PresetPlanner {
             notes += "Camera did not report shutter/ISO options"
             return PresetPlan(ev100, changes, notes, Exposure.formatFNumber(fRaw ?: 560))
         }
-        val alloc = Planner.allocate(Planner.gainFor(ev100, f), shutterS.allowed, isoS.allowed, preset.minShutterSec, preset.maxIso)
+        val alloc = Planner.allocate(Planner.gainFor(ev100, f), shutterS.allowed, isoS.allowed, preset.minShutterSec, preset.maxIso, preset.fastestShutterSec)
         if (alloc == null) {
             notes += "No usable shutter/ISO values"
             return PresetPlan(ev100, changes, notes, Exposure.formatFNumber(fRaw ?: 560))
